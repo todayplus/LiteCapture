@@ -9,7 +9,7 @@ namespace LiteCapture
     // 가짜 문서를 스크롤해 가며 이어 붙인 결과를 원본과 픽셀 단위로 비교
     class FakeDoc : IScrollTarget
     {
-        public Bitmap Doc; public int W, H, Pos, Notch = 100, Header, Footer, Side, Bar, Anim, PageSnap, SideMove;
+        public Bitmap Doc; public int W, H, Pos, Notch = 100, Header, Footer, Side, Bar, Anim, PageSnap, SideMove, Popup;
         public Bitmap HeadImg, FootImg, SideImg;
         int target, tick;
         public int Max { get { return Math.Max(0, Doc.Height - (H - Header - Footer)); } }
@@ -42,6 +42,7 @@ namespace LiteCapture
                     int th = Math.Max(20, H * vh / Doc.Height);
                     g.FillRectangle(Brushes.Gray, W - Bar + 3, (H - th) * Pos / Math.Max(1, Max), Bar - 6, th);
                 }
+                if (Popup > 0) { g.FillRectangle(Brushes.Gainsboro, W - Popup - 20, 6, Popup, 80); g.DrawString("Translate", SystemFonts.DefaultFont, Brushes.Black, W - Popup, 30); }
                 if (Anim > 0) g.FillRectangle(tick % 2 == 0 ? Brushes.Black : Brushes.White, W / 2, H / 2, 2, Anim);   // 깜빡이는 커서
                 return Frame.From(b, new Rectangle(0, 0, W, H));
             }
@@ -96,7 +97,7 @@ namespace LiteCapture
                         if (Math.Abs(x.Px[((j + d.Header) * x.W + i + d.Side) * 3 + 1] - y.Px[(j * y.W + i) * 3 + 1]) > 8) bad++;
                     }
             }
-            bool ok = a.Height == wantH && (d.Bar > 0 || a.Width == d.W) && bad <= (d.Anim > 0 ? 40000 : 0) && (d.Bar == 0 || a.Width <= d.W - d.Bar + 3);
+            bool ok = a.Height == wantH && (d.Bar > 0 || a.Width == d.W) && bad <= (d.Anim > 0 || d.Popup > 0 ? 40000 : 0) && (d.Bar == 0 || a.Width <= d.W - d.Bar + 3);
             // 한 화면이 넘는 여백은 길이가 조금 달라질 수 있음 → 내용이 있는 줄이 빠짐·겹침 없이 모두 그대로인지 봄
             if (!ok && name.StartsWith("빈 곳") && Math.Abs(a.Height - wantH) < d.H) { ok = Lines(a) == Lines(d.Doc); name += " (여백 길이만 다름)"; }
             if (!ok) fail++;
@@ -126,6 +127,7 @@ namespace LiteCapture
             d = New(900, 700, 6000, 0, 5); d.Bar = 15; Check("스크롤 막대 잘라내기", d, false);
             Check("빈 곳이 많은 문서", New(900, 900, 9000, 1, 6), false);
             for (int i = 0; i < 40; i++) Check("빈 곳이 많은 문서 " + (i + 2), New(900, 600 + i % 13 * 40, 6000 + i * 131, 1, 100 + i), false);
+            d = New(1000, 800, 7000, 0, 41); d.Popup = 280; Check("오른쪽 위 작은 팝업", d, false);
             Check("칸이 되풀이되는 표", New(900, 700, 6000, 2, 7), false);
             d = New(900, 700, 6000, 0, 8); d.Anim = 18; Check("깜빡이는 커서", d, false);
             d = New(900, 400, 5000, 0, 10); d.Notch = 173; Check("한 칸 이동이 큰 프로그램", d, false);
