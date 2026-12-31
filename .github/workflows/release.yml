@@ -36,7 +36,8 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
 
       - name: 화면 크기
-        run: try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "화면 크기를 바꾸지 못함: $_" }
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "화면 크기를 바꾸지 못함 $_" }
         continue-on-error: true
 
       - name: 빌드
