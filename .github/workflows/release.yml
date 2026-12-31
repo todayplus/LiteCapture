@@ -53,6 +53,12 @@ jobs:
       - name: 시험 - 편집기
         run: ./Tests.exe ui out/shots | Out-Host; if ($LASTEXITCODE) { exit 1 }
 
+      - name: 한국어 글자 인식 설치
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: powershell
+        run: Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0' | Out-Host
+
       - name: 시험 - 실제 화면 스크롤 캡처
         run: ./Tests.exe real out/shots | Out-Host; if ($LASTEXITCODE) { exit 1 }
 

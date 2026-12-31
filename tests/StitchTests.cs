@@ -75,6 +75,13 @@ namespace LiteCapture
             return b;
         }
 
+        public static Bitmap Lines(string[] t)
+        {
+            Bitmap b = new Bitmap(760, 40 + t.Length * 44, PixelFormat.Format24bppRgb);
+            using (Graphics g = Graphics.FromImage(b)) using (Font f = new Font(Ui.Family, 18, GraphicsUnit.Pixel)) { g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit; g.Clear(Color.White); for (int i = 0; i < t.Length; i++) g.DrawString(t[i], f, Brushes.Black, 24, 20 + i * 44); }
+            return b;
+        }
+
         static void Check(string name, FakeDoc d, bool slow)
         {
             ScrollOptions o = new ScrollOptions(); o.Slow = slow;

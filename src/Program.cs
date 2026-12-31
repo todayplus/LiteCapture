@@ -13,15 +13,15 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("가벼운 캡처 (LiteCapture)")]
 [assembly: AssemblyCompany("jkwoo")]
 [assembly: AssemblyCopyright("© 2026 jkwoo")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace LiteCapture
 {
     static class Program
     {
         public const string AppName = "가벼운 캡처";
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public static string RestartExe;
         static Icon icon;
 
@@ -148,6 +148,7 @@ namespace LiteCapture
             Item(m, "설정…", OpenSettings);
             Item(m, "사용설명서", OpenManual);
             mUpdate = Item(m, "업데이트 확인", delegate { CheckUpdate(true); });
+            Item(m, "고정한 캡처 모두 닫기", Pin.CloseAll);
             m.Items.Add(new ToolStripSeparator());
             Item(m, "끝내기", Quit);
             return m;
@@ -206,10 +207,10 @@ namespace LiteCapture
         void Quit()
         {
             if (busy) return;
-            if (editor.Unsaved && MessageBox.Show("표시를 넣은 뒤 아직 복사하거나 저장하지 않은 캡처가 있습니다. 그래도 끝낼까요?", Program.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (editor.Unsaved && MessageBox.Show("고친 뒤 아직 복사하거나 저장하지 않은 캡처가 있습니다. 그래도 끝낼까요?", Program.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Exit();
         }
-        void Exit() { keys.Unregister(); tray.Visible = false; tray.Dispose(); editor.ReallyClose = true; editor.Close(); ExitThread(); }
+        void Exit() { keys.Unregister(); Pin.CloseAll(); tray.Visible = false; tray.Dispose(); editor.ReallyClose = true; editor.Close(); ExitThread(); }
 
         // ---------- 캡처 ----------
         void Start(CaptureMode mode)
@@ -268,6 +269,7 @@ namespace LiteCapture
 
         void CaptureDocument(Rectangle region, bool was)
         {
+            Pin.ShowAll(false);        // 고정한 캡처가 문서를 가리지 않게
             Progress p = new Progress(region);
             p.Show(); p.Protect();
             Native.POINT old; Native.GetCursorPos(out old);
@@ -292,7 +294,7 @@ namespace LiteCapture
                 catch (Exception ex) { err = ex; }
                 Post(delegate
                 {
-                    p.Close(); p.Dispose();
+                    p.Close(); p.Dispose(); Pin.ShowAll(true);
                     Native.SetCursorPos(old.X, old.Y);
                     if (err != null) { Fail(err, was); return; }
                     string n = !r.Moved ? "스크롤되지 않아 보이는 부분만 캡처했습니다"
@@ -336,7 +338,7 @@ namespace LiteCapture
                 case Updater.State.Applied:
                 case Updater.State.AlreadyApplied:
                     // 쓰지 않는 동안이면 조용히 새 버전으로 바꿔 켬
-                    if (!manual && !busy && !dialog && !editor.Visible && editor.Count == 0) { Restart(r, false); return; }
+                    if (!manual && !busy && !dialog && !editor.Visible && editor.Count == 0 && Pin.Count == 0) { Restart(r, false); return; }
                     if (manual)
                     {
                         string notes = Updater.Notes(r.Release, 500);
