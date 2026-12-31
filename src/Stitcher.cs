@@ -267,6 +267,7 @@ namespace LiteCapture
             if (d < 1 || s < 0.75) return Rectangle.Empty;
             int w = a.W, y0 = top, y1 = a.H - bot, rows = y1 - y0;
             bool[] still = new bool[w], apart = new bool[w];
+            int[] bands = new int[w];                 // 세로를 8칸으로 나눠, 따로 노는 내용이 있는 칸
             for (int x = 0; x < w; x++)
             {
                 int m0 = 0, md = 0;
@@ -274,12 +275,12 @@ namespace LiteCapture
                 {
                     int q = (y * w + x) * 3 + 1;
                     if (Math.Abs(a.Px[q] - b.Px[q]) > 16) m0++;
-                    if (y + d < y1 && Math.Abs(a.Px[q + d * w * 3] - b.Px[q]) > 16) md++;
+                    if (y + d < y1 && Math.Abs(a.Px[q + d * w * 3] - b.Px[q]) > 16) { md++; bands[x] |= 1 << ((y - y0) * 8 / rows); }
                 }
                 still[x] = m0 <= rows / 200;
                 apart[x] = still[x] && md > Math.Max(4, rows / 80);   // 그대로 있고, 본문과 함께 움직이지도 않음
             }
-            int l = Side(a, b, still, apart, 0, 1, y0, y1), r = w - 1 - Side(a, b, still, apart, w - 1, -1, y0, y1);
+            int l = Side(a, b, still, apart, bands, 0, 1, y0, y1), r = w - 1 - Side(a, b, still, apart, bands, w - 1, -1, y0, y1);
             if (l == 0 && r == w - 1) return Rectangle.Empty;
             Rectangle c = Rectangle.FromLTRB(l, 0, r + 1, a.H);
             if (c.Width < Math.Max(160, w / 4)) return Rectangle.Empty;
@@ -290,17 +291,19 @@ namespace LiteCapture
         }
 
         // 한쪽 끝에서부터 뺄 폭
-        static int Side(Frame a, Frame b, bool[] still, bool[] apart, int from, int dir, int y0, int y1)
+        static int Side(Frame a, Frame b, bool[] still, bool[] apart, int[] bands, int from, int dir, int y0, int y1)
         {
-            int w = a.W, lim = w * 6 / 10, last = -1, n = 0, skip = dir < 0 ? 40 : 0;
+            int w = a.W, lim = w * 6 / 10, last = -1, n = 0, seen = 0, skip = dir < 0 ? 40 : 0;
             int k = 0;
             for (; k < lim; k++)
             {
                 int x = from + dir * k;
                 if (!still[x]) { if (k < skip) continue; break; }     // 오른쪽 끝의 스크롤 막대는 건너뜀
-                if (apart[x]) { n++; last = k; }
+                if (apart[x]) { n++; last = k; seen |= bands[x]; }
             }
-            if (n < 24) return 0;
+            int tall = 0;
+            for (int i = 0; i < 8; i++) if ((seen & (1 << i)) != 0) tall++;
+            if (n < 24 || tall < 3) return 0;      // 번역 팝업·상담 단추처럼 작은 것은 옆 패널이 아님
             // 패널 바탕이 끝나는 경계까지 넓힘
             for (int j = last + 1; j < k - 1; j++)
             {
