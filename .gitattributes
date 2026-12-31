@@ -1,0 +1,5 @@
+*.bat text eol=crlf
+*.cs text
+*.nsi text
+*.ico binary
+*.png binary
