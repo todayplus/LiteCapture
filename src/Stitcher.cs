@@ -158,14 +158,14 @@ namespace LiteCapture
         }
 
         // 아래로 몇 픽셀 움직였는지. 못 찾으면 -1
-        public static int FindShift(Frame a, Frame b, int top, int bottom, int expected, out double score)
+        public static int FindShift(Frame a, Frame b, int top, int bottom, int expected, bool guess, out double score)
         {
-            int d = FindShift(a, b, top, bottom, expected, 0, out score);
-            if (d < 0) d = FindShift(a, b, top, bottom, expected, 8, out score);   // 움직이는 그림 등이 섞이면 느슨하게
+            int d = FindShift(a, b, top, bottom, expected, guess, 0, out score);
+            if (d < 0) d = FindShift(a, b, top, bottom, expected, guess, 8, out score);   // 움직이는 그림 등이 섞이면 느슨하게
             return d;
         }
 
-        static int FindShift(Frame a, Frame b, int top, int bottom, int expected, int loose, out double score)
+        static int FindShift(Frame a, Frame b, int top, int bottom, int expected, bool guess, int loose, out double score)
         {
             score = 0;
             int n = a.H - top - bottom;
@@ -189,6 +189,7 @@ namespace LiteCapture
             int minOverlap = Math.Max(16, n / 12);
             double[] sc = new double[n];
             bool blankOk = false;
+            int fewAt = -1, few = 0;   // 증거가 몇 줄뿐이지만 모두 맞는 위치
             double best = 0;
             for (int d = 1; d <= n - minOverlap; d++)
             {
@@ -212,11 +213,12 @@ namespace LiteCapture
                 double s = total >= 6 ? (double)eq / total : 0;
                 sc[d] = s;
                 // 겹치는 곳이 거의 빈 종이라 증거가 모자라도, 휠 한 칸 거리로 짐작한 위치와 어긋나지 않으면 인정
-                if (d == expected && total < 6 && eq == total) blankOk = true;
+                if (guess && total < 6 && total > few && eq == total) { few = total; fewAt = d; }
+                if (guess && d == expected && total < 6 && eq == total) blankOk = true;
                 if (s > best) best = s;
             }
             score = best;
-            if (best < 0.6) return blankOk ? expected : -1;
+            if (best < 0.6) return fewAt > 0 ? fewAt : blankOk ? expected : -1;
             // 점수가 비슷하면 지난번 이동 거리와 가까운 쪽 (같은 모양이 되풀이되는 표)
             int pick = -1;
             for (int d = 1; d < n; d++)
@@ -250,15 +252,15 @@ namespace LiteCapture
         public enum Step { Added, NoMove, NoMatch, Full }
 
         // 스크롤한 뒤의 화면을 이어 붙임
-        public Step Add(Frame f, int expected)
+        public Step Add(Frame f, int expected, bool guess)
         {
             f.Analyze(Edge);
             double still = SameRate(last, f);
             if (still >= 0.985) return Step.NoMove;
             int top = FixedTop(last, f), bot = FixedBottom(last, f);
             double s;
-            int d = FindShift(last, f, top, bot, expected, out s);
-            if (d < 0 && (top > 0 || bot > 0)) { d = FindShift(last, f, 0, 0, expected, out s); if (d > 0) { top = 0; bot = 0; } }
+            int d = FindShift(last, f, top, bot, expected, guess, out s);
+            if (d < 0 && (top > 0 || bot > 0)) { d = FindShift(last, f, 0, 0, expected, guess, out s); if (d > 0) { top = 0; bot = 0; } }
             if (d < 0) return still >= 0.8 ? Step.NoMove : Step.NoMatch;   // 커서 깜빡임처럼 한 부분만 바뀐 것은 멈춘 화면
             CountBar(last, f, top, bot, d);
             Commit(f, top, bot, d);
@@ -274,6 +276,14 @@ namespace LiteCapture
             Seams++;
             Commit(f, top, bot, f.H - top - bot);
             return Full ? Step.Full : Step.Added;
+        }
+
+        // 화면이 마지막으로 붙인 곳보다 위에 있는지 (되돌아가다 지나친 경우)
+        public bool Above(Frame f)
+        {
+            f.Analyze(Edge);
+            double s;
+            return FindShift(f, last, FixedTop(last, f), FixedBottom(last, f), 0, false, out s) > 0;
         }
 
         void Commit(Frame f, int top, int bot, int d)
