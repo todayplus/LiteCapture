@@ -86,20 +86,23 @@ namespace LiteCapture
             // 이 폭에서 메모리를 지나치게 쓰지 않는 길이까지만
             int maxH = (int)Math.Min(o.MaxHeight, 110000000L / Math.Max(1, first.W));
             Stitcher st = new Stitcher(first, o.Edge, maxH);
-            int notches = 1, still = 0;
+            int notches = 1, best = 1, still = 0;
             double per = 0;      // 휠 한 칸에 움직이는 픽셀
+            int hidden = 0;      // 온통 빈 화면에서 내려가 눈에 안 보인 칸 수
             while (!t.Stopped)
             {
                 t.Scroll(notches);
                 Frame f = Settle(st.Last);
-                Stitcher.Step r = st.Add(f, (int)Math.Round(per * notches));
+                Stitcher.Step r = st.Add(f, (int)Math.Round(per * (notches + hidden)), notches == 1 || hidden > 0);
                 if (r == Stitcher.Step.NoMove)
                 {
                     if (st.Joins == 0 && t.NextSpot()) continue;
-                    if (++still >= (Stitcher.Blank(f) ? 5 : 2)) break;   // 온통 빈 화면이면 조금 더 내려 봄
+                    if (Stitcher.Blank(f)) hidden += notches;
+                    if (++still >= (Stitcher.Blank(f) ? 10 : 2)) break;   // 온통 빈 화면이면 조금 더 내려 봄
                     continue;
                 }
                 still = 0;
+                int skipped = hidden; hidden = 0;
                 if (r == Stitcher.Step.NoMatch)
                 {
                     if (t.Stopped) break;
@@ -107,9 +110,11 @@ namespace LiteCapture
                     {
                         // 너무 많이 내려가 겹치는 곳이 없음 → 되돌아가 조금씩
                         t.Scroll(-notches);
-                        Settle(f);
+                        f = Settle(f);
+                        // 문서 끝이라 덜 내려갔던 경우 마지막 위치보다 위로 올라가므로, 한 칸씩 다시 맞춤
+                        for (int k = 0; k < 40 && !t.Stopped && !Stitcher.Same(st.Last, f, 0.985) && st.Above(f); k++) { t.Scroll(1); f = Settle(f); }
+                        if (!Stitcher.Same(st.Last, f, 0.985)) st.Add(f, 0, false);
                         notches = Math.Max(1, notches / 3);
-                        // 되돌아온 위치가 조금 달라도 Add가 이동 거리를 다시 찾음
                         continue;
                     }
                     r = st.AddWhole(f);
@@ -117,9 +122,10 @@ namespace LiteCapture
                 else if (st.LastShift > 0)
                 {
                     int view = f.H - st.HeaderRows - Math.Max(0, st.FooterRows);
-                    if (st.Joins == 1 || st.LastShift > per * notches * 0.8) per = (double)st.LastShift / notches;
-                    if (st.Joins == 1) notches = Math.Max(1, Math.Min(12, (int)(view * 0.68 / Math.Max(1, per))));
-                    else if (st.LastShift > view * 0.85) notches = Math.Max(1, notches - 1);
+                    if (skipped == 0 && (st.Joins == 1 || st.LastShift > per * notches * 0.8)) per = (double)st.LastShift / notches;
+                    if (st.Joins == 1) notches = best = Math.Max(1, Math.Min(12, (int)(view * 0.68 / Math.Max(1, per))));
+                    else if (st.LastShift > view * 0.85) notches = best = Math.Max(1, notches - 1);
+                    else if (notches < best) notches = Math.Min(best, notches * 2);
                 }
                 res.Moved = true;
                 if (Progress != null) Progress(st.Height);
