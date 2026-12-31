@@ -100,10 +100,17 @@ LangString DESC_DESK ${LANG_KOREAN} "바탕화면에 바로가기를 만듭니�
 
 Section "Uninstall"
   ExecWait '"$INSTDIR\LiteCapture.exe" /quit'
-  Delete "$INSTDIR\LiteCapture.exe"
-  IfFileExists "$INSTDIR\LiteCapture.exe" 0 +3
-    MessageBox MB_ICONEXCLAMATION|MB_OK "가벼운 캡처가 실행 중입니다. 작업 표시줄 오른쪽 아래 아이콘에서 끝낸 뒤 다시 지워 주세요."
+  ; 방금 끝난 프로그램의 파일은 잠시 지워지지 않을 수 있어 몇 번 더 해 봄
+  StrCpy $0 0
+  retry:
+    Delete "$INSTDIR\LiteCapture.exe"
+    IfFileExists "$INSTDIR\LiteCapture.exe" 0 gone
+    IntOp $0 $0 + 1
+    Sleep 500
+    IntCmp $0 12 0 retry 0
+    MessageBox MB_ICONEXCLAMATION|MB_OK "가벼운 캡처가 실행 중입니다. 작업 표시줄 오른쪽 아래 아이콘에서 끝낸 뒤 다시 지워 주세요." /SD IDOK
     Abort
+  gone:
   Delete "$INSTDIR\LiteCapture.old*.exe"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR\~update"
