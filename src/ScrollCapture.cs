@@ -118,8 +118,8 @@ namespace LiteCapture
                 {
                     int view = f.H - st.HeaderRows - Math.Max(0, st.FooterRows);
                     if (st.Joins == 1 || st.LastShift > per * notches * 0.8) per = (double)st.LastShift / notches;
-                    if (st.Joins == 1) notches = Math.Max(1, Math.Min(12, (int)(view * 0.55 / Math.Max(1, per))));
-                    else if (st.LastShift > view * 0.75) notches = Math.Max(1, notches - 1);
+                    if (st.Joins == 1) notches = Math.Max(1, Math.Min(12, (int)(view * 0.68 / Math.Max(1, per))));
+                    else if (st.LastShift > view * 0.85) notches = Math.Max(1, notches - 1);
                 }
                 res.Moved = true;
                 if (Progress != null) Progress(st.Height);

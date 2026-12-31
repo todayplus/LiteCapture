@@ -184,7 +184,7 @@ namespace LiteCapture
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             RectangleF r = ToView(sel.R);
-            using (Pen p = new Pen(Color.FromArgb(140, Ui.Accent), 1)) { p.DashStyle = DashStyle.Dash; g.DrawRectangle(p, r.X, r.Y, r.Width, r.Height); }
+            if (sel.Kind != Tool.Rect) using (Pen p = new Pen(Color.FromArgb(140, Ui.Accent), 1)) { p.DashStyle = DashStyle.Dash; g.DrawRectangle(p, r.X, r.Y, r.Width, r.Height); }
             float q = Ui.Px(8);
             using (Pen p = new Pen(Ui.Accent, 1.5f * Ui.S))
                 foreach (int i in Handles())
