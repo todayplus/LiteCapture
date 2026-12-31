@@ -9,7 +9,7 @@ namespace LiteCapture
     // 가짜 문서를 스크롤해 가며 이어 붙인 결과를 원본과 픽셀 단위로 비교
     class FakeDoc : IScrollTarget
     {
-        public Bitmap Doc; public int W, H, Pos, Notch = 100, Header, Footer, Side, Bar, Anim, PageSnap;
+        public Bitmap Doc; public int W, H, Pos, Notch = 100, Header, Footer, Side, Bar, Anim, PageSnap, SideMove;
         public Bitmap HeadImg, FootImg, SideImg;
         int target, tick;
         public int Max { get { return Math.Max(0, Doc.Height - (H - Header - Footer)); } }
@@ -33,7 +33,8 @@ namespace LiteCapture
                 g.Clear(Color.White);
                 g.DrawImage(Doc, new Rectangle(Side, Header, Doc.Width, vh), new Rectangle(0, Pos, Doc.Width, vh), GraphicsUnit.Pixel);
                 if (Header > 0) g.DrawImageUnscaled(HeadImg, 0, 0);
-                if (Side > 0) g.DrawImageUnscaled(SideImg, 0, Header);
+                if (Side > 0) g.DrawImageUnscaled(SideImg, 0, Header - (SideMove > 0 ? Pos / 800 * SideMove : 0));
+                if (Side > 0 && Header > 0) g.DrawImageUnscaled(HeadImg, 0, 0);
                 if (Footer > 0) g.DrawImageUnscaled(FootImg, 0, H - Footer);
                 if (Bar > 0)
                 {
@@ -79,6 +80,7 @@ namespace LiteCapture
             DateTime t0 = DateTime.Now;
             ScrollResult r = new ScrollCapture(d, o).Run();
             Bitmap a = r.Image;
+            if (d.Side > 0) { d.Header = d.Footer = 0; d.W -= d.Side; d.Side = 0; }   // 옆 패널이 있으면 본문만 남아야 함
             int wantH = d.Header + d.Doc.Height + d.Footer;
             long bad = 0, all = 0;
             if (a.Height == wantH)
@@ -94,7 +96,7 @@ namespace LiteCapture
                         if (Math.Abs(x.Px[((j + d.Header) * x.W + i + d.Side) * 3 + 1] - y.Px[(j * y.W + i) * 3 + 1]) > 8) bad++;
                     }
             }
-            bool ok = a.Height == wantH && bad <= (d.Anim > 0 ? 40000 : 0) && (d.Bar == 0 || a.Width <= d.W - d.Bar + 3);
+            bool ok = a.Height == wantH && (d.Bar > 0 || a.Width == d.W) && bad <= (d.Anim > 0 ? 40000 : 0) && (d.Bar == 0 || a.Width <= d.W - d.Bar + 3);
             // 한 화면이 넘는 여백은 길이가 조금 달라질 수 있음 → 내용이 있는 줄이 빠짐·겹침 없이 모두 그대로인지 봄
             if (!ok && name.StartsWith("빈 곳") && Math.Abs(a.Height - wantH) < d.H) { ok = Lines(a) == Lines(d.Doc); name += " (여백 길이만 다름)"; }
             if (!ok) fail++;
@@ -119,7 +121,8 @@ namespace LiteCapture
             Check("일반 문서", New(900, 700, 6000, 0, 1), false);
             FakeDoc d = New(900, 700, 5000, 0, 2); d.Pos = 2500; d.Scroll(25); Check("중간에서 시작해도 맨 위부터", d, false);
             d = New(1000, 800, 7000, 0, 3); d.Header = 64; d.Footer = 48; d.HeadImg = Bar(1000, 64, "HEADER fixed"); d.FootImg = Bar(1000, 48, "FOOTER fixed"); Check("붙박이 머리글·바닥글", d, false);
-            d = New(700, 800, 7000, 0, 4); d.W = 1000; d.Side = 220; d.Header = 50; d.HeadImg = Bar(1000, 50, "HEADER"); d.SideImg = Text(220, 750, 9, 0); Check("붙박이 옆 메뉴", d, false);
+            d = New(700, 800, 7000, 0, 4); d.W = 1000; d.Side = 220; d.Header = 50; d.HeadImg = Bar(1000, 50, "HEADER"); d.SideImg = Text(220, 750, 9, 0); Check("붙박이 옆 메뉴는 빼고 본문만", d, false);
+            d = New(800, 800, 9000, 0, 31); d.W = 1080; d.Side = 280; d.Header = 56; d.Bar = 15; d.SideMove = 70; d.HeadImg = Bar(1080, 56, "PDF toolbar  1 / 8"); d.SideImg = Text(280, 3000, 9, 0); Check("쪽 미리보기가 따로 움직이는 PDF 화면", d, false);
             d = New(900, 700, 6000, 0, 5); d.Bar = 15; Check("스크롤 막대 잘라내기", d, false);
             Check("빈 곳이 많은 문서", New(900, 900, 9000, 1, 6), false);
             for (int i = 0; i < 40; i++) Check("빈 곳이 많은 문서 " + (i + 2), New(900, 600 + i % 13 * 40, 6000 + i * 131, 1, 100 + i), false);
