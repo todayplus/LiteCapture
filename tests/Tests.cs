@@ -113,6 +113,7 @@ namespace LiteCapture
                 o.Show(); Application.DoEvents();
                 Fire(o, "OnMouseDown", MouseButtons.Left, 200, 150, 0); Fire(o, "OnMouseMove", MouseButtons.Left, 700, 480, 0);
                 Shoot(o, "7_영역선택");
+                Fire(o, "OnMouseMove", MouseButtons.Left, 700, 480, 0);
                 Fire(o, "OnMouseUp", MouseButtons.Left, 700, 480, 0);
                 Ok(o.Picked == new Rectangle(200, 150, 500, 330), "영역 선택 " + o.Picked);
             }
