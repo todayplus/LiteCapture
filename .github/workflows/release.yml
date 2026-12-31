@@ -4,7 +4,7 @@ name: 빌드·시험·릴리스
 
 on:
   push:
-    branches: [main]
+    branches: [check-ui]
   pull_request:
   workflow_dispatch:
 
@@ -92,3 +92,10 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           if ($all -contains $tag) { Write-Host "$tag 릴리스가 이미 있어 넘어갑니다."; exit 0 }
           gh release create $tag out/release/LiteCapture.zip out/release/LiteCapture_Setup.zip --repo ${{ github.repository }} --target ${{ github.sha }} --title "가벼운 캡처 $tag" --notes-file RELEASE_NOTES.md
+
+      - name: 화면 그림 올리기 (임시)
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          git checkout --orphan check-ui-shots; git rm -rfq --cached .
+          git add -f out/shots/*.png; git commit -qm shots; git push -f origin check-ui-shots
