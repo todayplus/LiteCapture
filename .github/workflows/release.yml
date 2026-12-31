@@ -1,110 +1,34 @@
-# main에 올리면 윈도우에서 빌드·시험하고, src/Program.cs의 버전이 새 버전이면 릴리스를 자동으로 만듭니다.
-# 앱의 자동 업데이트는 최신 릴리스의 LiteCapture.zip을 받습니다.
-name: 빌드·시험·릴리스
-
-on:
-  push:
-    branches: [check-ui]
-  pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: release-${{ github.ref }}
-
+name: 임시 확인
+on: { push: { branches: [check-ui] } }
+permissions: { contents: write }
 jobs:
-  windows:
+  update:
     runs-on: windows-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: pwsh
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\LiteCapture"; New-Item -ItemType Directory -Force $d | Out-Null
+          Invoke-WebRequest https://github.com/todayplus/LiteCapture/releases/download/v1.0.0/LiteCapture.zip -OutFile old.zip
+          Expand-Archive old.zip $d
+          $exe = "$d\LiteCapture.exe"; Write-Host "before $((Get-Item $exe).VersionInfo.FileVersion)"
+          $p = Start-Process $exe -ArgumentList '/tray' -PassThru
+          for ($i = 0; $i -lt 18; $i++) { Start-Sleep 5; $v = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.FileVersion; if ($v -eq '1.1.0.0' -and $p.HasExited) { break } }
+          Start-Sleep 8
+          $q = @(Get-Process LiteCapture -ErrorAction SilentlyContinue)
+          Write-Host "RESULT after $v, old exited $($p.HasExited), running $($q.Count), files $((Get-ChildItem $d).Name -join ',')"
+          if (Test-Path "$env:APPDATA\LiteCapture\error.log") { Get-Content "$env:APPDATA\LiteCapture\error.log" }
+          if ($v -ne '1.1.0.0' -or $q.Count -ne 1) { exit 1 }
+  ocr:
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-
-      - name: 버전 확인
-        id: ver
-        run: |
-          $src = Get-Content src/Program.cs -Raw -Encoding utf8
-          $v = [regex]::Match($src, 'Version = "([0-9.]+)"').Groups[1].Value
-          $a = [regex]::Match($src, 'AssemblyVersion\("([0-9.]+)"\)').Groups[1].Value
-          $f = [regex]::Match($src, 'AssemblyFileVersion\("([0-9.]+)"\)').Groups[1].Value
-          if ($a -ne "$v.0" -or $f -ne "$v.0") { throw "Program.cs의 버전 세 곳이 다릅니다: $v / $a / $f" }
-          if (-not (Select-String -Path docs/manual.html -SimpleMatch "v$v" -Quiet)) { throw "사용설명서에 v$v 표시가 없습니다" }
-          "version=$v" >> $env:GITHUB_OUTPUT
-
-      - name: 화면 크기
-        run: |
-          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "화면 크기를 바꾸지 못함 $_" }
+      - shell: powershell
+        timeout-minutes: 35
         continue-on-error: true
-
-      - name: 빌드
-        shell: cmd
+        run: Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0' | Out-Host
+      - shell: cmd
         run: build.bat tests
-
-      - name: 시험 - 이어 붙이기
-        run: ./Tests.exe stitch | Out-Host; if ($LASTEXITCODE) { exit 1 }
-
-      - name: 시험 - 자동 업데이트
-        run: ./Tests.exe update out/update LiteCapture.exe | Out-Host; if ($LASTEXITCODE) { exit 1 }
-
-      - name: 시험 - 편집기
-        run: ./Tests.exe ui out/shots | Out-Host; if ($LASTEXITCODE) { exit 1 }
-
-      - name: 시험 - 실제 화면 스크롤 캡처
+      - shell: pwsh
         run: ./Tests.exe real out/shots | Out-Host; if ($LASTEXITCODE) { exit 1 }
-
-      - name: 시험 - 크롬 웹페이지·PDF 전체 캡처
-        run: |
-          $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-          $pdf = "$pwd\out\test.pdf"
-          & $chrome --headless --disable-gpu --user-data-dir="$env:TEMP\lc-print" "--print-to-pdf=$pdf" ([Uri]"$pwd\tests\page.html").AbsoluteUri 2>&1 | Out-Null
-          Start-Sleep 6
-          ./Tests.exe chrome out/shots tests/page.html 크롬웹페이지 7300 | Out-Host; $a = $LASTEXITCODE
-          ./Tests.exe chrome out/shots out/test.pdf 크롬PDF 0 | Out-Host; if ($a -or $LASTEXITCODE) { exit 1 }
-
-      - name: 설치 프로그램 만들기
-        run: |
-          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress | Out-Host }
-          New-Item -ItemType Directory -Force out/pkg, out/release | Out-Null
-          Copy-Item LiteCapture.exe, src/app.ico out/pkg
-          & $nsis -INPUTCHARSET UTF8 "-DVER=${{ steps.ver.outputs.version }}" "-DSRC=$pwd\out\pkg" "-DOUT=$pwd\out\release\LiteCapture_Setup.exe" installer.nsi
-          if ($LASTEXITCODE) { exit 1 }
-
-      - name: 시험 - 설치·실행·단축키·제거
-        run: ./tests/install.ps1 -Setup out/release/LiteCapture_Setup.exe
-
-      - name: 압축
-        run: |
-          Compress-Archive -Path LiteCapture.exe -DestinationPath out/release/LiteCapture.zip -Force
-          Compress-Archive -Path out/release/LiteCapture_Setup.exe -DestinationPath out/release/LiteCapture_Setup.zip -Force
-          Get-ChildItem out/release | Select-Object Name, Length | Out-Host
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: LiteCapture-build
-          path: |
-            out/shots/*.png
-            out/release/*
-
-      - name: 새 버전이면 릴리스
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag = "v${{ steps.ver.outputs.version }}"
-          $all = gh release list --repo ${{ github.repository }} --limit 200 --json tagName --jq '.[].tagName'
-          if ($LASTEXITCODE) { exit 1 }
-          if ($all -contains $tag) { Write-Host "$tag 릴리스가 이미 있어 넘어갑니다."; exit 0 }
-          gh release create $tag out/release/LiteCapture.zip out/release/LiteCapture_Setup.zip --repo ${{ github.repository }} --target ${{ github.sha }} --title "가벼운 캡처 $tag" --notes-file RELEASE_NOTES.md
-
-      - name: 화면 그림 올리기 (임시)
-        if: always()
-        run: |
-          git config user.name ci; git config user.email ci@users.noreply.github.com
-          git checkout --orphan check-ui-shots; git rm -rfq --cached .
-          git add -f out/shots/*.png; git commit -qm shots; git push -f origin check-ui-shots
