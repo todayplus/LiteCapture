@@ -28,7 +28,7 @@ namespace LiteCapture
             if (mode == "stitch") return StitchTests.Run();
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            try { if (mode == "ui") UiTest(); else if (mode == "update") UpdateTest(a[2]); else if (mode == "demo") Demo(a[2]); else RealTest(); }
+            try { if (mode == "ui") UiTest(); else if (mode == "update") UpdateTest(a[2]); else if (mode == "demo") Demo(a[2]); else if (mode == "chrome") ChromeTest(a[2], a[3], int.Parse(a[4])); else RealTest(); }
             catch (Exception ex) { Console.WriteLine("실패 예외: " + ex); fail++; }
             Console.WriteLine(fail == 0 ? "모두 통과" : "실패 " + fail + "건");
             return fail;
@@ -163,6 +163,29 @@ namespace LiteCapture
             Updater.CleanOld(); Ok(Directory.GetFileSystemEntries(home).Length == 1, "옛 파일 정리");
             Updater.CurrentVersionOverride = Program.Version; Ok(Updater.Run().State == Updater.State.Latest, "최신이면 그대로");
             l.Stop();
+        }
+
+        // ---------- 진짜 크롬: 열린 문서의 본문을 찾아 끝까지 캡처 ----------
+        static void ChromeTest(string file, string name, int wantH)
+        {
+            string exe = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+            if (!File.Exists(exe)) { Console.WriteLine("크롬이 없어 건너뜀"); return; }
+            string prof = Path.Combine(Path.GetTempPath(), "lc-" + name);
+            System.Diagnostics.Process.Start(exe, "--user-data-dir=\"" + prof + "\" --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --window-position=80,40 --window-size=1100,900 \"" + new Uri(Path.GetFullPath(file)).AbsoluteUri + "\"");
+            Thread.Sleep(9000);
+            Point p = new Point(600, 520);
+            Native.Win w = null; foreach (Native.Win x in Native.TopWindows()) if (x.R.Contains(p)) { w = x; break; }
+            Rectangle r = Native.ContentAt(w, p, 160, 120);
+            Console.WriteLine("창 " + w.R + " → 본문 " + r);
+            Ok(r.Height < w.R.Height - 50 && r.Width > 900, "크롬 본문 영역을 찾음");
+            Native.SetForegroundWindow(w.H);
+            ScrollResult res; DateTime t0 = DateTime.Now;
+            using (ScreenTarget t = new ScreenTarget(r)) res = new ScrollCapture(t, new ScrollOptions()).Run();
+            res.Image.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
+            Console.WriteLine(name + " 결과 " + res.Image.Width + "x" + res.Image.Height + ", 이음매 " + res.Seams + ", " + (DateTime.Now - t0).TotalSeconds.ToString("0.0") + "초");
+            Ok(res.Moved && res.Seams == 0 && (wantH == 0 ? res.Image.Height > 3000 : Math.Abs(res.Image.Height - wantH) <= 1), name + " 전체 캡처 (기대 " + wantH + ")");
+            foreach (System.Diagnostics.Process q in System.Diagnostics.Process.GetProcessesByName("chrome")) try { q.Kill(); } catch { }
+            Thread.Sleep(1500);
         }
 
         // ---------- 사용설명서 그림 ----------

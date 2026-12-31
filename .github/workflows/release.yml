@@ -56,6 +56,15 @@ jobs:
       - name: 시험 - 실제 화면 스크롤 캡처
         run: ./Tests.exe real out/shots | Out-Host; if ($LASTEXITCODE) { exit 1 }
 
+      - name: 시험 - 크롬 웹페이지·PDF 전체 캡처
+        run: |
+          $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          $pdf = "$pwd\out\test.pdf"
+          & $chrome --headless --disable-gpu --user-data-dir="$env:TEMP\lc-print" "--print-to-pdf=$pdf" ([Uri]"$pwd\tests\page.html").AbsoluteUri 2>&1 | Out-Null
+          Start-Sleep 6
+          ./Tests.exe chrome out/shots tests/page.html 크롬웹페이지 7300 | Out-Host; $a = $LASTEXITCODE
+          ./Tests.exe chrome out/shots out/test.pdf 크롬PDF 0 | Out-Host; if ($a -or $LASTEXITCODE) { exit 1 }
+
       - name: 설치 프로그램 만들기
         run: |
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
