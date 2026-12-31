@@ -210,6 +210,15 @@ namespace LiteCapture
                     case "ellipse": g.DrawEllipse(p, 1.5f, 4.5f, 17, 11); break;
                     case "circle": g.DrawEllipse(p, 3, 3, 14, 14); break;
                     case "text": g.DrawLine(p, 4, 4, 16, 4); g.DrawLine(p, 4, 4, 4, 6.5f); g.DrawLine(p, 16, 4, 16, 6.5f); g.DrawLine(p, 10, 4, 10, 16.5f); g.DrawLine(p, 7.5f, 16.5f, 12.5f, 16.5f); break;
+                    case "arrow": g.DrawLine(p, 3.5f, 16.5f, 15.5f, 4.5f); g.DrawLines(p, new PointF[] { new PointF(8.5f, 4), new PointF(16, 4), new PointF(16, 11.5f) }); break;
+                    case "leader": g.DrawLine(p, 2.5f, 16.5f, 9.5f, 8.5f); using (Font f = new Font(FontFamily.GenericSansSerif, 9.5f, FontStyle.Bold, GraphicsUnit.Pixel)) g.DrawString("10", f, b, 8.2f, 0.5f); break;
+                    case "number": g.DrawEllipse(p, 2.5f, 2.5f, 15, 15); g.DrawLines(p, new PointF[] { new PointF(8, 7.5f), new PointF(10.4f, 6), new PointF(10.4f, 14) }); break;
+                    case "high": g.DrawPolygon(p, new PointF[] { new PointF(12, 2.5f), new PointF(17, 7.5f), new PointF(10, 13.5f), new PointF(6, 9.5f) }); g.DrawLine(p, 6, 9.5f, 5, 13.5f); g.DrawLine(p, 5, 13.5f, 10, 13.5f); g.DrawLine(p, 3, 17.5f, 17, 17.5f); break;
+                    case "mosaic": for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) if ((i + j) % 2 == 0) g.FillRectangle(b, 2 + i * 4, 2 + j * 4, 4, 4); g.DrawRectangle(p, 2, 2, 16, 16); break;
+                    case "crop": g.DrawLines(p, new PointF[] { new PointF(5.5f, 1.5f), new PointF(5.5f, 14.5f), new PointF(18.5f, 14.5f) }); g.DrawLines(p, new PointF[] { new PointF(1.5f, 5.5f), new PointF(14.5f, 5.5f), new PointF(14.5f, 18.5f) }); break;
+                    case "ocr": g.DrawLines(p, new PointF[] { new PointF(2, 6), new PointF(2, 2), new PointF(6, 2) }); g.DrawLines(p, new PointF[] { new PointF(14, 2), new PointF(18, 2), new PointF(18, 6) }); g.DrawLines(p, new PointF[] { new PointF(18, 14), new PointF(18, 18), new PointF(14, 18) }); g.DrawLines(p, new PointF[] { new PointF(6, 18), new PointF(2, 18), new PointF(2, 14) }); g.DrawLine(p, 6, 6.5f, 14, 6.5f); g.DrawLine(p, 10, 6.5f, 10, 14); break;
+                    case "pin": g.DrawLine(p, 7, 2.5f, 13, 2.5f); g.DrawLine(p, 8, 2.5f, 7.5f, 8.5f); g.DrawLine(p, 12, 2.5f, 12.5f, 8.5f); g.DrawLines(p, new PointF[] { new PointF(7.5f, 8.5f), new PointF(4.5f, 12), new PointF(15.5f, 12), new PointF(12.5f, 8.5f) }); g.DrawLine(p, 10, 12, 10, 18); break;
+                    case "pdf": g.DrawLines(p, new PointF[] { new PointF(12, 1.5f), new PointF(3.5f, 1.5f), new PointF(3.5f, 18.5f), new PointF(16.5f, 18.5f), new PointF(16.5f, 6), new PointF(12, 1.5f), new PointF(12, 6), new PointF(16.5f, 6) }); g.DrawLine(p, 6.5f, 10, 13.5f, 10); g.DrawLine(p, 6.5f, 14, 13.5f, 14); break;
                     case "undo": case "redo":
                         if (n == "redo") { g.TranslateTransform(20, 0); g.ScaleTransform(-1, 1); }
                         g.DrawLines(p, new PointF[] { new PointF(6.5f, 3.5f), new PointF(3, 7), new PointF(6.5f, 10.5f) });

@@ -15,6 +15,7 @@ namespace LiteCapture
         public static Keys KeyRegion = Keys.Control | Keys.Alt | Keys.D1, KeyDocument = Keys.Control | Keys.Alt | Keys.D2, KeyScreen = Keys.Control | Keys.Alt | Keys.D3;
         public static bool AutoCopy = true, OpenEditor = true, FromTop = true, SlowScroll, AutoUpdate = true, TrayTold;
         public static Color Ink = Color.FromArgb(229, 38, 38);
+        public static Color High = Color.FromArgb(250, 204, 21);
         public static float Width = 3, FontPx = 22;
         public static string SaveDir = "", SaveExt = "png";
         public static string DirOverride;
@@ -35,11 +36,12 @@ namespace LiteCapture
                 AutoCopy = I(d, "autocopy", 1) != 0; OpenEditor = I(d, "openeditor", 1) != 0;
                 FromTop = I(d, "fromtop", 1) != 0; SlowScroll = I(d, "slowscroll", 0) != 0;
                 AutoUpdate = I(d, "autoupdate", 1) != 0; TrayTold = I(d, "traytold", 0) != 0;
+                High = Color.FromArgb(I(d, "high", High.ToArgb()) | unchecked((int)0xFF000000));
                 Ink = Color.FromArgb(I(d, "ink", Ink.ToArgb()) | unchecked((int)0xFF000000));
                 Width = Math.Max(1, Math.Min(30, I(d, "width", 3))); FontPx = Math.Max(8, Math.Min(200, I(d, "font", 22)));
                 string s;
                 if (d.TryGetValue("savedir", out s)) SaveDir = s;
-                if (d.TryGetValue("saveext", out s) && s == "jpg") SaveExt = "jpg";
+                if (d.TryGetValue("saveext", out s) && (s == "jpg" || s == "pdf")) SaveExt = s;
             }
             catch (Exception ex) { Program.Log(ex); }
         }
@@ -60,7 +62,7 @@ namespace LiteCapture
                 b.AppendLine("autocopy=" + (AutoCopy ? 1 : 0)); b.AppendLine("openeditor=" + (OpenEditor ? 1 : 0));
                 b.AppendLine("fromtop=" + (FromTop ? 1 : 0)); b.AppendLine("slowscroll=" + (SlowScroll ? 1 : 0));
                 b.AppendLine("autoupdate=" + (AutoUpdate ? 1 : 0)); b.AppendLine("traytold=" + (TrayTold ? 1 : 0));
-                b.AppendLine("ink=" + Ink.ToArgb()); b.AppendLine("width=" + (int)Width); b.AppendLine("font=" + (int)FontPx);
+                b.AppendLine("ink=" + Ink.ToArgb()); b.AppendLine("high=" + High.ToArgb()); b.AppendLine("width=" + (int)Width); b.AppendLine("font=" + (int)FontPx);
                 b.AppendLine("savedir=" + SaveDir); b.AppendLine("saveext=" + SaveExt);
                 string tmp = FilePath + ".tmp";
                 File.WriteAllText(tmp, b.ToString(), new UTF8Encoding(false));

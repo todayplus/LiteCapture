@@ -70,7 +70,7 @@ namespace LiteCapture
 
     class Editor : Form
     {
-        readonly ToolRow top = new ToolRow(), tools = new ToolRow(), foot = new ToolRow();
+        readonly ToolRow top = new ToolRow(), tools = new ToolRow(), opts = new ToolRow(), foot = new ToolRow();
         readonly Strip strip = new Strip();
         public readonly Canvas Canvas = new Canvas();
         readonly Timer noticeTimer = new Timer();
@@ -95,11 +95,11 @@ namespace LiteCapture
             KeyPreview = true;
             Ui.S = Native.ScaleOf(Handle);
             StartPosition = FormStartPosition.CenterScreen;
-            Canvas.InkColor = Settings.Ink; Canvas.InkWidth = Settings.Width; Canvas.FontPx = Settings.FontPx;
+            Canvas.InkColor = Settings.Ink; Canvas.HighColor = Settings.High; Canvas.Tell = Notice; Canvas.InkWidth = Settings.Width; Canvas.FontPx = Settings.FontPx;
             BuildBars();
             strip.Pick = Show; strip.Remove = Drop;
-            Canvas.Dock = DockStyle.Fill; strip.Dock = DockStyle.Left; top.Dock = tools.Dock = DockStyle.Top; foot.Dock = DockStyle.Bottom;
-            Controls.Add(Canvas); Controls.Add(strip); Controls.Add(foot); Controls.Add(tools); Controls.Add(top);
+            Canvas.Dock = DockStyle.Fill; strip.Dock = DockStyle.Left; top.Dock = tools.Dock = opts.Dock = DockStyle.Top; foot.Dock = DockStyle.Bottom;
+            Controls.Add(Canvas); Controls.Add(strip); Controls.Add(foot); Controls.Add(opts); Controls.Add(tools); Controls.Add(top);
             strip.Visible = false;
             Canvas.Changed += Sync;
             noticeTimer.Interval = 6000;
@@ -114,40 +114,46 @@ namespace LiteCapture
 
         void BuildBars()
         {
-            top.RowHeight = 50; tools.RowHeight = 46; foot.RowHeight = 34;
+            top.RowHeight = 50; tools.RowHeight = 44; opts.RowHeight = 42; foot.RowHeight = 34;
             top.Items.Add(B("region", "영역 캡처", null, delegate { StartCapture(CaptureMode.Region); }, true));
             top.Items.Add(B("doc", "문서 전체", null, delegate { StartCapture(CaptureMode.Document); }, true));
             top.Items.Add(B("screen", "전체 화면", null, delegate { StartCapture(CaptureMode.Screen); }, false));
             BarItem u = B("undo", null, "되돌리기  (Ctrl+Z)", delegate { Canvas.Undo(); }, false); u.Gap = true; u.Enabled = delegate { return Cur != null && Cur.CanUndo; }; top.Items.Add(u);
             BarItem r = B("redo", null, "다시 하기  (Ctrl+Y)", delegate { Canvas.Redo(); }, false); r.Enabled = delegate { return Cur != null && Cur.CanRedo; }; top.Items.Add(r);
-            BarItem c = B("copy", "복사", "표시까지 합쳐 클립보드에 복사  (Ctrl+C)", delegate { Copy(); }, false); c.Right = true; c.Enabled = Has; top.Items.Add(c);
-            BarItem s = B("save", "저장", "PNG·JPG로 저장  (Ctrl+S)", delegate { Save(); }, false); s.Right = true; s.Enabled = Has; top.Items.Add(s);
+            BarItem oc = B("ocr", "글자 인식", "캡처 속 글자를 읽어 복사할 수 있게", delegate { ReadText(); }, false); oc.Right = true; oc.Enabled = delegate { return Cur != null && !reading; }; top.Items.Add(oc);
+            BarItem pi = B("pin", "화면에 고정", "늘 위에 떠 있는 창으로 띄워 두고 대조하기", delegate { PinIt(); }, false); pi.Right = true; pi.Enabled = Has; top.Items.Add(pi);
+            BarItem c = B("copy", "복사", "표시까지 합쳐 클립보드에 복사  (Ctrl+C)", delegate { Copy(); }, false); c.Right = true; c.Gap = true; c.Enabled = Has; top.Items.Add(c);
+            BarItem s = B("save", "저장", "PNG·JPG·PDF로 저장  (Ctrl+S)", delegate { Save(null); }, false); s.Right = true; s.Enabled = Has; top.Items.Add(s);
+            BarItem pd = B("pdf", "PDF", "A4 크기로 나눠 PDF로 저장", delegate { Save("pdf"); }, false); pd.Right = true; pd.Enabled = Has; top.Items.Add(pd);
             BarItem g = B("gear", null, "설정", delegate { OpenSettings(); }, false); g.Right = true; g.Gap = true; top.Items.Add(g);
 
             Tl("select", "선택", "표시를 골라 옮기기·크기 조절  (1)", Tool.Select); Tl("rect", "직사각형", "직사각형  (2) · Shift를 누르면 정사각형", Tool.Rect);
             Tl("ellipse", "타원", "타원  (3)", Tool.Ellipse); Tl("circle", "원", "원  (4)", Tool.Circle); Tl("text", "글자", "글자 넣기  (5) · 넣은 글자는 두 번 클릭해 고침", Tool.Text);
-            bool first = true;
+            Tl("arrow", "화살표", "화살표  (6) · Shift를 누르면 반듯하게", Tool.Arrow); Tl("leader", "지시선", "가리킬 곳에서 끌어 놓고 도면부호나 이름 쓰기  (7)", Tool.Leader);
+            Tl("number", "번호", "누를 때마다 1, 2, 3…  (8) · 가리킬 곳에서 끌면 선이 달린 번호", Tool.Number); Tl("high", "형광펜", "형광펜  (9)", Tool.Highlight);
+            Tl("mosaic", "모자이크", "이름·개인정보 가리기  (0)", Tool.Mosaic); Tl("crop", "자르기", "남길 부분만 남기기", Tool.Crop);
+            bool first = false;
             foreach (object[] o in Colors)
             {
                 Color k = (Color)o[1];
                 BarItem i = new BarItem(); i.Swatch = k; i.Tip = (string)o[0]; i.Gap = first; first = false;
-                i.Checked = delegate { return CurColor().ToArgb() == k.ToArgb(); };
-                i.Click = delegate { Canvas.SetColor(k); Settings.Ink = k; };
-                tools.Items.Add(i);
+                i.Checked = delegate { return Canvas.CurColor.ToArgb() == k.ToArgb(); };
+                i.Click = delegate { SetColor(k); };
+                opts.Items.Add(i);
             }
-            tools.Items.Add(B("palette", null, "다른 색…", PickColor, false));
+            opts.Items.Add(B("palette", null, "다른 색…", PickColor, false));
             first = true;
             foreach (float w0 in new float[] { 2, 3, 5, 8 })
             {
                 float w = w0;
                 BarItem i = new BarItem(); i.Dot = w; i.Tip = "선 굵기 " + w; i.Gap = first; first = false;
-                i.Checked = delegate { return (Canvas.Selected != null && Canvas.Selected.Kind != Tool.Text ? Canvas.Selected.Width : Canvas.InkWidth) == w; };
+                i.Checked = delegate { return (Canvas.Selected != null && Canvas.Selected.HasLine ? Canvas.Selected.Width : Canvas.InkWidth) == w; };
                 i.Click = delegate { Canvas.SetWidth(w); Settings.Width = w; };
-                tools.Items.Add(i);
+                opts.Items.Add(i);
             }
-            BarItem minus = B(null, "가－", "글자 작게", delegate { FontStep(-1); }, false); minus.Gap = true; tools.Items.Add(minus);
-            BarItem size = new BarItem(); size.Text = "22"; size.Min = 34; size.Tip = "글자 크기"; tools.Items.Add(size); fontText = size;
-            tools.Items.Add(B(null, "가＋", "글자 크게", delegate { FontStep(1); }, false));
+            BarItem minus = B(null, "가－", "글자 작게", delegate { FontStep(-1); }, false); minus.Gap = true; opts.Items.Add(minus);
+            BarItem size = new BarItem(); size.Text = "22"; size.Min = 34; size.Tip = "글자 크기"; opts.Items.Add(size); fontText = size;
+            opts.Items.Add(B(null, "가＋", "글자 크게", delegate { FontStep(1); }, false));
 
             info = new BarItem(); info.Text = ""; foot.Items.Add(info);
             notice = new BarItem(); notice.Text = ""; foot.Items.Add(notice);
@@ -166,11 +172,11 @@ namespace LiteCapture
         Point Mid() { return new Point(Canvas.Width / 2, Canvas.Height / 2); }
         bool Has() { return Cur != null; }
         Shot Cur { get { return Canvas.Shot; } }
-        Color CurColor() { return Canvas.Selected != null ? Canvas.Selected.Color : Canvas.InkColor; }
+        void SetColor(Color c) { Canvas.SetColor(c); Settings.Ink = Canvas.InkColor; Settings.High = Canvas.HighColor; }
 
         void PickColor()
         {
-            using (ColorDialog d = new ColorDialog()) { d.FullOpen = true; d.Color = CurColor(); if (d.ShowDialog(this) == DialogResult.OK) { Canvas.SetColor(d.Color); Settings.Ink = d.Color; } }
+            using (ColorDialog d = new ColorDialog()) { d.FullOpen = true; d.Color = Canvas.CurColor; if (d.ShowDialog(this) == DialogResult.OK) SetColor(d.Color); }
         }
 
         void FontStep(int dir)
@@ -180,12 +186,12 @@ namespace LiteCapture
             if (dir > 0) { foreach (float x in a) if (x > now + 0.5f) { v = x; break; } } else for (int i = a.Length - 1; i >= 0; i--) if (a[i] < now - 0.5f) { v = a[i]; break; }
             Canvas.SetFont(v); Settings.FontPx = v;
         }
-        float CurFont() { return Canvas.Selected != null && Canvas.Selected.Kind == Tool.Text ? Canvas.Selected.FontPx : Canvas.FontPx; }
+        float CurFont() { return Canvas.Selected != null && Canvas.Selected.HasText ? Canvas.Selected.FontPx : Canvas.FontPx; }
 
         void Rescale()
         {
-            top.Rescale(); tools.Rescale(); foot.Rescale(); strip.Width = Ui.Px(124);
-            int w = Math.Max(top.NeedWidth(), tools.NeedWidth()) + (Width - ClientSize.Width);
+            top.Rescale(); tools.Rescale(); opts.Rescale(); foot.Rescale(); strip.Width = Ui.Px(124);
+            int w = Math.Max(top.NeedWidth(), Math.Max(tools.NeedWidth(), opts.NeedWidth())) + (Width - ClientSize.Width);
             MinimumSize = new Size(Math.Min(w, Screen.FromControl(this).WorkingArea.Width), Ui.Px(420));
         }
 
@@ -211,7 +217,7 @@ namespace LiteCapture
             zoomText.Text = Math.Round(Canvas.Zoom * 100) + "%";
             fontText.Text = Math.Round(CurFont()).ToString();
             foot.Items.Remove(folder); if (savedPath != null) foot.Items.Insert(2, folder);
-            foreach (ToolRow t in new ToolRow[] { top, tools, foot }) t.Rescale();
+            foreach (ToolRow t in new ToolRow[] { top, tools, opts, foot }) t.Rescale();
             strip.Invalidate();
             Canvas.Empty = new string[] { "캡처한 그림이 여기에 열립니다", "영역 캡처   " + Settings.KeyText(Settings.KeyRegion), "문서 전체   " + Settings.KeyText(Settings.KeyDocument), "전체 화면   " + Settings.KeyText(Settings.KeyScreen) };
         }
@@ -235,14 +241,14 @@ namespace LiteCapture
         void Drop(Shot s)
         {
             Canvas.CommitText();
-            if (s.Touched && s.Marks.Count > 0 && MessageBox.Show(this, "표시를 넣은 뒤 아직 복사하거나 저장하지 않은 캡처입니다. 지울까요?", Program.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (s.Unsaved && MessageBox.Show(this, "고친 뒤 아직 복사하거나 저장하지 않은 캡처입니다. 지울까요?", Program.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             int i = strip.Shots.IndexOf(s);
             strip.Shots.Remove(s);
             if (Cur == s) Show(strip.Shots.Count == 0 ? null : strip.Shots[Math.Min(i, strip.Shots.Count - 1)]); else strip.Invalidate();
             s.Dispose();
         }
         public int Count { get { return strip.Shots.Count; } }
-        public bool Unsaved { get { Canvas.CommitText(); foreach (Shot s in strip.Shots) if (s.Touched && s.Marks.Count > 0) return true; return false; } }
+        public bool Unsaved { get { Canvas.CommitText(); foreach (Shot s in strip.Shots) if (s.Unsaved) return true; return false; } }
 
         // ---------- 복사·저장 ----------
         public void Copy()
@@ -270,23 +276,61 @@ namespace LiteCapture
             }
         }
 
-        public void Save()
+        // ---------- 글자 인식·고정 ----------
+        bool reading;
+        void ReadText()
+        {
+            if (Cur == null || reading) return;
+            Canvas.CommitText();
+            reading = true;
+            Notice("글자를 읽는 중…"); noticeTimer.Stop();
+            Bitmap b = Cur.Flatten(true);        // 모자이크로 가린 곳은 읽지 않음
+            System.Threading.SynchronizationContext ui = System.Threading.SynchronizationContext.Current;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                string t = null; Exception err = null;
+                try { t = Ocr.Read(b); } catch (Exception ex) { err = ex; }
+                b.Dispose();
+                ui.Post(delegate
+                {
+                    reading = false;
+                    if (IsDisposed) return;
+                    if (err != null)
+                    {
+                        Notice("");
+                        if (!(err is NoOcrException)) Program.Log(err);
+                        MessageBox.Show(this, (err is NoOcrException ? "" : "글자를 읽지 못했습니다.\n\n") + err.Message, Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                    if (t.Length == 0) { Notice("읽을 글자를 찾지 못했습니다"); return; }
+                    Notice("글자를 읽었습니다");
+                    OcrForm f = new OcrForm(t); f.FormClosed += delegate { f.Dispose(); }; f.Show(this);
+                }, null);
+            });
+        }
+
+        void PinIt() { if (Cur == null) return; Canvas.CommitText(); new Pin(Cur.Flatten()).Show(); Notice("화면에 고정했습니다 · 두 번 클릭하면 닫힙니다"); }
+
+        public void Save(string ext)
         {
             if (Cur == null) return;
             Canvas.CommitText();
             using (SaveFileDialog d = new SaveFileDialog())
             {
-                d.Filter = "PNG 그림 (*.png)|*.png|JPG 그림 (*.jpg)|*.jpg";
-                d.FilterIndex = Settings.SaveExt == "jpg" ? 2 : 1;
+                d.Filter = "PNG 그림 (*.png)|*.png|JPG 그림 (*.jpg)|*.jpg|PDF 문서, A4로 나눔 (*.pdf)|*.pdf";
+                string want = ext ?? Settings.SaveExt;
+                d.FilterIndex = want == "pdf" ? 3 : want == "jpg" ? 2 : 1;
                 d.FileName = "캡처_" + Cur.Time.ToString("yyyy-MM-dd_HHmmss");
                 d.InitialDirectory = Directory.Exists(Settings.SaveDir) ? Settings.SaveDir : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    using (Bitmap b = Cur.Flatten()) WriteImage(b, d.FileName);
+                    int pages = 0;
+                    using (Bitmap b = Cur.Flatten())
+                        if (Path.GetExtension(d.FileName).ToLowerInvariant() == ".pdf") pages = Pdf.Save(b, d.FileName, Path.GetFileNameWithoutExtension(d.FileName)); else WriteImage(b, d.FileName);
                     Cur.Touched = false;
-                    Settings.SaveDir = Path.GetDirectoryName(d.FileName); Settings.SaveExt = d.FilterIndex == 2 ? "jpg" : "png"; Settings.Save();
-                    Notice("저장했습니다: " + Path.GetFileName(d.FileName)); savedPath = d.FileName; Sync();
+                    Settings.SaveDir = Path.GetDirectoryName(d.FileName); if (ext == null) Settings.SaveExt = d.FilterIndex == 3 ? "pdf" : d.FilterIndex == 2 ? "jpg" : "png"; Settings.Save();
+                    Notice("저장했습니다: " + Path.GetFileName(d.FileName) + (pages > 0 ? " (" + pages + "쪽)" : "")); savedPath = d.FileName; Sync();
                 }
                 catch (Exception ex) { Program.Log(ex); MessageBox.Show(this, "저장하지 못했습니다.\n\n" + ex.Message, Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             }
@@ -296,13 +340,18 @@ namespace LiteCapture
         {
             string e = Path.GetExtension(path).ToLowerInvariant();
             if (e != ".jpg" && e != ".jpeg") { b.Save(path, ImageFormat.Png); return; }
+            using (FileStream f = File.Create(path)) WriteJpeg(b, f, 93L);
+        }
+
+        public static void WriteJpeg(Bitmap b, Stream to, long quality)
+        {
             foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders())
                 if (c.FormatID == ImageFormat.Jpeg.Guid)
                 {
-                    using (EncoderParameters p = new EncoderParameters(1)) { p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 93L); b.Save(path, c, p); }
+                    using (EncoderParameters p = new EncoderParameters(1)) { p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality); b.Save(to, c, p); }
                     return;
                 }
-            b.Save(path, ImageFormat.Jpeg);
+            b.Save(to, ImageFormat.Jpeg);
         }
 
         // ---------- 키 ----------
@@ -310,7 +359,7 @@ namespace LiteCapture
         {
             if (Canvas.Editing)
             {
-                if (k == (Keys.Control | Keys.S)) { Save(); return true; }
+                if (k == (Keys.Control | Keys.S)) { Save(null); return true; }
                 return base.ProcessCmdKey(ref m, k);
             }
             switch (k)
@@ -318,7 +367,7 @@ namespace LiteCapture
                 case Keys.Control | Keys.Z: Canvas.Undo(); return true;
                 case Keys.Control | Keys.Y: case Keys.Control | Keys.Shift | Keys.Z: Canvas.Redo(); return true;
                 case Keys.Control | Keys.C: Copy(); return true;
-                case Keys.Control | Keys.S: Save(); return true;
+                case Keys.Control | Keys.S: Save(null); return true;
                 case Keys.Control | Keys.D0: Canvas.SetZoom(1, Mid()); return true;
                 case Keys.Control | Keys.D9: Canvas.FitWidth(); return true;
                 case Keys.Control | Keys.Oemplus: case Keys.Control | Keys.Add: Canvas.StepZoom(1, Mid()); return true;
@@ -330,6 +379,12 @@ namespace LiteCapture
                 case Keys.D3: case Keys.NumPad3: Canvas.Tool = Tool.Ellipse; return true;
                 case Keys.D4: case Keys.NumPad4: Canvas.Tool = Tool.Circle; return true;
                 case Keys.D5: case Keys.NumPad5: Canvas.Tool = Tool.Text; return true;
+                case Keys.D6: case Keys.NumPad6: Canvas.Tool = Tool.Arrow; return true;
+                case Keys.D7: case Keys.NumPad7: Canvas.Tool = Tool.Leader; return true;
+                case Keys.D8: case Keys.NumPad8: Canvas.Tool = Tool.Number; return true;
+                case Keys.D9: case Keys.NumPad9: Canvas.Tool = Tool.Highlight; return true;
+                case Keys.D0: case Keys.NumPad0: Canvas.Tool = Tool.Mosaic; return true;
+                case Keys.Enter: if (Canvas.Cropping) { Canvas.ApplyCrop(); return true; } break;
                 case Keys.Left: Canvas.Nudge(-1, 0); return true;
                 case Keys.Right: Canvas.Nudge(1, 0); return true;
                 case Keys.Up: Canvas.Nudge(0, -1); return true;
