@@ -26,6 +26,13 @@ namespace LiteCapture
             return f;
         }
 
+        public Frame Crop(Rectangle r)
+        {
+            Frame f = new Frame(r.Width, r.Height);
+            for (int y = 0; y < r.Height; y++) Buffer.BlockCopy(Px, ((y + r.Y) * W + r.X) * 3, f.Px, y * r.Width * 3, r.Width * 3);
+            return f;
+        }
+
         // 비교에 쓸 줄 정보. 오른쪽 끝(스크롤 막대)과 왼쪽 끝은 뺌
         public void Analyze(int edge)
         {
@@ -247,6 +254,61 @@ namespace LiteCapture
                 r[y] = max - min > Tol || up > Tol;
             }
             return r;
+        }
+
+        // 첫 스크롤에서 본문은 움직였는데 그대로 있는 옆 패널(PDF 쪽 미리보기, 옆 메뉴)을 찾아 본문만의 범위를 돌려줌.
+        // 옆 패널이 없으면 Empty. 패널이 있으면 그 화면의 도구 줄·바닥 줄도 뺌
+        public static Rectangle MainArea(Frame a, Frame b, int edge)
+        {
+            a.Analyze(edge); b.Analyze(edge);
+            double s;
+            int top = FixedTop(a, b), bot = FixedBottom(a, b);
+            int d = FindShift(a, b, top, bot, 0, false, out s);
+            if (d < 1 || s < 0.75) return Rectangle.Empty;
+            int w = a.W, y0 = top, y1 = a.H - bot, rows = y1 - y0;
+            bool[] still = new bool[w], apart = new bool[w];
+            for (int x = 0; x < w; x++)
+            {
+                int m0 = 0, md = 0;
+                for (int y = y0; y < y1; y++)
+                {
+                    int q = (y * w + x) * 3 + 1;
+                    if (Math.Abs(a.Px[q] - b.Px[q]) > 16) m0++;
+                    if (y + d < y1 && Math.Abs(a.Px[q + d * w * 3] - b.Px[q]) > 16) md++;
+                }
+                still[x] = m0 <= rows / 200;
+                apart[x] = still[x] && md > Math.Max(4, rows / 80);   // 그대로 있고, 본문과 함께 움직이지도 않음
+            }
+            int l = Side(a, b, still, apart, 0, 1, y0, y1), r = w - 1 - Side(a, b, still, apart, w - 1, -1, y0, y1);
+            if (l == 0 && r == w - 1) return Rectangle.Empty;
+            Rectangle c = Rectangle.FromLTRB(l, 0, r + 1, a.H);
+            if (c.Width < Math.Max(160, w / 4)) return Rectangle.Empty;
+            Frame ca = a.Crop(c), cb = b.Crop(c);
+            ca.Analyze(edge); cb.Analyze(edge);
+            top = FixedTop(ca, cb); bot = FixedBottom(ca, cb);
+            return new Rectangle(c.X, top, c.Width, a.H - top - bot);
+        }
+
+        // 한쪽 끝에서부터 뺄 폭
+        static int Side(Frame a, Frame b, bool[] still, bool[] apart, int from, int dir, int y0, int y1)
+        {
+            int w = a.W, lim = w * 6 / 10, last = -1, n = 0, skip = dir < 0 ? 40 : 0;
+            int k = 0;
+            for (; k < lim; k++)
+            {
+                int x = from + dir * k;
+                if (!still[x]) { if (k < skip) continue; break; }     // 오른쪽 끝의 스크롤 막대는 건너뜀
+                if (apart[x]) { n++; last = k; }
+            }
+            if (n < 24) return 0;
+            // 패널 바탕이 끝나는 경계까지 넓힘
+            for (int j = last + 1; j < k - 1; j++)
+            {
+                int diff = 0, x = from + dir * j;
+                for (int y = y0; y < y1; y += 4) if (Math.Abs(a.Px[(y * w + x) * 3 + 1] - a.Px[(y * w + x + dir) * 3 + 1]) > 6) diff++;
+                if (diff > (y1 - y0) / 4 * 0.7) return j + 1;
+            }
+            return last + 1;
         }
 
         public enum Step { Added, NoMove, NoMatch, Full }

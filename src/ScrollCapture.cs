@@ -39,7 +39,9 @@ namespace LiteCapture
 
         public ScrollCapture(IScrollTarget target, ScrollOptions opt) { t = target; o = opt; }
 
-        Frame Grab() { Frame f = t.Grab(); f.Analyze(o.Edge); return f; }
+        Rectangle crop;      // 옆 패널을 뺀 본문 범위 (없으면 Empty)
+
+        Frame Grab() { Frame f = t.Grab(); if (!crop.IsEmpty) f = f.Crop(crop); f.Analyze(o.Edge); return f; }
 
         // 스크롤이 시작될 때까지, 그다음 멈출 때까지 기다린 화면
         Frame Settle(Frame before)
@@ -93,6 +95,11 @@ namespace LiteCapture
             {
                 t.Scroll(notches);
                 Frame f = Settle(st.Last);
+                if (st.Joins == 0 && crop.IsEmpty)
+                {
+                    Rectangle main = Stitcher.MainArea(st.Last, f, o.Edge);
+                    if (!main.IsEmpty) { crop = main; st = new Stitcher(st.Last.Crop(main), o.Edge, maxH); f = f.Crop(main); }
+                }
                 Stitcher.Step r = st.Add(f, (int)Math.Round(per * (notches + hidden)), notches == 1 || hidden > 0);
                 if (r == Stitcher.Step.NoMove)
                 {
